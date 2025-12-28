@@ -1,0 +1,111 @@
+# Fly.io V2 Configuration Example for Generic MCP Proxy
+# Copy this to fly.toml and configure for your deployment
+# Use 'flyctl secrets set' for sensitive values - DO NOT hardcode secrets here
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  # Server port (Fly.io sets this automatically)
+  PORT = "8080"
+  
+  # Enable debug logging (set to "true" for development)
+  DEBUG_LOGGING = "false"
+  
+  # IMPORTANT: DO NOT add sensitive values here!
+  # Use CLI secrets instead:
+  #   flyctl secrets set BEARER_TOKEN="your-token"
+  #   flyctl secrets set MCP_COMMAND="npx -y @modelcontextprotocol/server-github"
+  #   flyctl secrets set GITHUB_TOKEN="ghp_your_token"
+
+# VM resource allocation (Fly.io V2)
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+# HTTP service configuration (Fly.io V2)
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["web"]
+
+# TCP/TLS service configuration
+[[services]]
+  internal_port = 8080
+  protocol = "tcp"
+  processes = ['web']  # CRITICAL: Required for proper routing
+
+  [services.concurrency]
+    hard_limit = 25
+    soft_limit = 20
+    type = "connections"
+
+  [[services.ports]]
+    port = 80
+    handlers = ["http"]
+
+  [[services.ports]]
+    port = 443
+    handlers = ["tls", "http"]
+
+  [[services.tcp_checks]]
+    grace_period = "1s"
+    interval = "15s"
+    restart_limit = 0
+    timeout = "2s"
+
+  [[services.http_checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"  # Updated to match server.js endpoint
+    protocol = "http"
+    restart_limit = 0
+    timeout = "5s"
+    tls_skip_verify = false
+
+# Process configuration
+[processes]
+  web = "node server.js"
+
+
+
+# Deploy configuration
+[deploy]
+  strategy = "rolling"
+
+
+
+# =============================================================================
+# DEPLOYMENT INSTRUCTIONS (Fly.io V2):
+# =============================================================================
+# 1. Copy this file: cp fly.example.toml fly.toml
+# 
+# 2. Edit fly.toml and set your app name:
+#    app = "your-unique-app-name"
+# 
+# 3. Set required secrets via CLI (NEVER in fly.toml):
+#    flyctl secrets set MCP_COMMAND="npx -y @modelcontextprotocol/server-github"
+#    flyctl secrets set BEARER_TOKEN="$(openssl rand -base64 32)"
+#    flyctl secrets set GITHUB_TOKEN="ghp_your_github_token_here"
+# 
+# 4. Deploy with remote builder (recommended):
+#    flyctl deploy --remote-only
+# 
+# 5. Verify deployment:
+#    flyctl status
+#    flyctl logs
+#    curl https://your-app.fly.dev/healthz
+# 
+# 6. Scale if needed:
+#    flyctl scale count 2
+#    flyctl scale memory 1024
+# 
+# SECURITY NOTES:
+# - Never commit fly.toml with secrets to version control
+# - Use flyctl secrets for all sensitive values
+# - Review logs for any exposed credentials before committing
+# =============================================================================
